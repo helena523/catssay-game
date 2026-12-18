@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>貓有話說：長壽盾航母</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #FFF1A8;
+            background-image:
+                radial-gradient(#FFFBE0 2.5px, transparent 3px),
+                radial-gradient(#F8D45C 1.5px, transparent 2px);
+            background-size: 48px 48px;
+            background-position: 0 0, 24px 24px;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: "Fredoka", "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
+            color: #5A3A22;
+        }
+
+        #game-frame {
+            position: relative;
+            width: 100vw;
+            height: 100dvh;
+            background-color: #B8E2D8;
+            overflow: hidden;
+        }
+
+        @media (min-width: 500px) and (min-aspect-ratio: 9/16) {
+            #game-frame {
+                height: 92vh;
+                width: calc(92vh * 9 / 16);
+                max-width: 440px;
+                border-radius: 28px;
+                border: 5px solid #5A3A22;
+                box-shadow: 0 22px 45px rgba(90, 58, 34, 0.28);
+            }
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .storybook-card {
+            background-color: #FFFBE0;
+            border: 4px solid #5A3A22;
+            box-shadow: 0 6px 0 #5A3A22;
+        }
+
+        .storybook-btn {
+            border: 3.5px solid #5A3A22;
+            box-shadow: 0 5px 0 #5A3A22;
+            transition: transform 0.08s ease;
+        }
+        .storybook-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #5A3A22;
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.84); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.22s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center">
+    <div id="game-frame">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 右上角工具列：音效、素材替換、重新開始 -->
+        <div class="absolute top-3 right-3 z-30 flex flex-col gap-2">
+            <button id="mute-btn" type="button" title="切換音效"
+                class="w-10 h-10 rounded-2xl bg-[#FFFBE0] border-[3px] border-[#5A3A22] shadow-[0_3px_0_#5A3A22] flex items-center justify-center text-base font-black cursor-pointer">
+                🔊
+            </button>
+            <button id="assets-toggle-btn" type="button" title="替換素材圖檔"
+                class="w-10 h-10 rounded-2xl bg-[#FFF1A8] border-[3px] border-[#5A3A22] shadow-[0_3px_0_#5A3A22] flex items-center justify-center text-base font-black cursor-pointer">
+                🖼️
+            </button>
+            <button id="hud-restart-btn" type="button" title="重新開始"
+                class="w-10 h-10 rounded-2xl bg-[#FFE5DF] border-[3px] border-[#5A3A22] shadow-[0_3px_0_#5A3A22] flex items-center justify-center text-base font-black cursor-pointer">
+                ↻
+            </button>
+        </div>
+
+        <!-- 遊戲中 HUD -->
+        <div id="hud" class="hidden absolute top-0 left-0 right-16 pt-3 px-3 flex flex-col gap-1.5 pointer-events-none z-10">
+            <div class="flex items-center justify-between gap-2">
+                <div id="hearts-container" class="flex items-center gap-0.5 bg-[#FFFBE0]/95 px-2.5 py-1 rounded-full border-[3px] border-[#5A3A22] shadow-[0_3px_0_rgba(90,58,34,0.2)]"></div>
+                <div class="bg-[#FFFBE0]/95 px-3 py-0.5 rounded-full border-[3px] border-[#5A3A22] shadow-[0_3px_0_rgba(90,58,34,0.2)] flex items-baseline gap-1">
+                    <span class="text-[10px] font-black text-[#5A3A22]/80">分數</span>
+                    <span id="score-display" class="text-2xl font-black text-[#E06A5A] leading-none">0</span>
+                </div>
+            </div>
+
+            <div class="bg-[#FFFBE0]/95 px-2.5 py-1.5 rounded-2xl border-[3px] border-[#5A3A22] shadow-[0_3px_0_rgba(90,58,34,0.2)] flex flex-col gap-1">
+                <div class="flex items-center justify-between text-[11px] font-black text-[#5A3A22]">
+                    <span id="stage-label">第 1 關</span>
+                    <span id="stage-goal-label" class="text-[#3B7A67]">40 分進第 2 關</span>
+                </div>
+                <div class="w-full h-2.5 bg-[#E6DEC8] rounded-full border-2 border-[#5A3A22] overflow-hidden">
+                    <div id="stage-bar-fill" class="h-full bg-gradient-to-r from-[#639684] to-[#F8D45C] transition-all duration-200" style="width: 0%;"></div>
+                </div>
+                <div id="status-row" class="hidden flex items-center justify-between text-[10px] font-black text-[#C25040]">
+                    <span id="status-text">🛡️ 長壽盾保護罩生效中！</span>
+                    <span id="status-timer">3.0s</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 大魔王血條（第三關 120 分出現） -->
+        <div id="boss-hud" class="hidden absolute top-24 left-3 right-16 z-10 pointer-events-none">
+            <div class="bg-[#FFFBE0]/95 border-[3px] border-[#5A3A22] rounded-2xl px-3 py-1.5 shadow-[0_3px_0_#5A3A22]">
+                <div class="flex items-center justify-between text-[11px] font-black text-[#5A3A22] mb-1">
+                    <span id="boss-title">👾 大魔王</span>
+                    <span id="boss-hp-text" class="text-[#C25040]">60 / 60</span>
+                </div>
+                <div class="w-full h-3 bg-[#EADCE2] rounded-full border-2 border-[#5A3A22] overflow-hidden">
+                    <div id="boss-hp-fill" class="h-full bg-[#E06A5A] transition-all duration-150" style="width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 升關／道具慶祝徽章 -->
+        <div id="praise-badge" class="hidden absolute top-32 left-1/2 -translate-x-1/2 z-20 pointer-events-none animate-pop">
+            <div class="storybook-card rounded-3xl px-3.5 py-2 flex items-center gap-2.5 whitespace-nowrap">
+                <canvas id="praiseCanvas" width="54" height="54" class="w-11 h-11 shrink-0"></canvas>
+                <div class="text-left">
+                    <div id="praise-title" class="text-sm font-black text-[#E06A5A]">讚！</div>
+                    <div id="praise-sub" class="text-[11px] font-bold text-[#5A3A22]">啟動！</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 開始遊戲彈出式視窗 -->
+        <div id="start-screen" class="absolute inset-0 z-20 flex flex-col items-center justify-center p-5 bg-[#FFF1A8]/45 backdrop-blur-[2px]">
+            <div class="storybook-card w-full max-w-[324px] rounded-3xl p-4 flex flex-col items-center text-center animate-pop">
+                <div class="inline-block bg-[#D9F0EA] border-[2.5px] border-[#5A3A22] rounded-full px-3 py-0.5 text-[11px] font-black text-[#5A3A22] mb-1">
+                    貓有話說 · 長壽盾航母
+                </div>
+                <h1 class="text-2xl font-black text-[#5A3A22] tracking-wide">飛天劍三關挑戰</h1>
+
+                <canvas id="startCatCanvas" width="240" height="145" class="w-full max-w-[240px] h-[145px] my-1"></canvas>
+
+                <div class="w-full bg-[#FFE5DF] border-[2.5px] border-[#5A3A22] rounded-2xl px-3 py-2 text-xs font-black text-[#C25040] mb-3 leading-snug">
+                    💡 提醒：有吃到盾牌時，攻擊怪獸可加兩分！
+                </div>
+
+                <div class="w-full grid grid-cols-2 gap-1.5 text-[11px] font-bold text-[#5A3A22] bg-white/80 border-2 border-[#5A3A22] rounded-2xl p-2.5 mb-3.5 text-left">
+                    <div>❤️ 愛心：+1 生命</div>
+                    <div>🛡️ 盾牌：3秒罩＋撞怪+2</div>
+                    <div>⚔️ 40分：主角直射子彈</div>
+                    <div>👾 120分：大魔王(60血)</div>
+                </div>
+
+                <button id="start-btn" type="button"
+                    class="storybook-btn w-full py-3 rounded-2xl bg-[#E06A5A] hover:bg-[#eb7a6b] text-[#FFFBE0] text-lg font-black tracking-wider cursor-pointer">
+                    開始遊戲
+                </button>
+            </div>
+        </div>
+
+        <!-- 遊戲結束視窗 -->
+        <div id="gameover-screen" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center p-6 bg-[#5A3A22]/50 backdrop-blur-[3px]">
+            <div class="storybook-card w-full max-w-[310px] rounded-3xl p-5 flex flex-col items-center text-center animate-pop">
+                <h2 class="text-2xl font-black text-[#E06A5A] tracking-wider">航行中斷啦！</h2>
+                <p id="gameover-stage-text" class="text-xs font-bold text-[#5A3A22]/80 mt-0.5">停留在第 1 關</p>
+
+                <canvas id="gameOverCatCanvas" width="240" height="140" class="w-full max-w-[240px] h-[140px] my-1"></canvas>
+
+                <div class="w-full grid grid-cols-2 gap-2.5 mb-4">
+                    <div class="bg-[#FFF1A8] border-[3px] border-[#5A3A22] rounded-2xl py-2">
+                        <div class="text-[10px] font-black text-[#5A3A22]/75">本次分數</div>
+                        <div id="final-score" class="text-3xl font-black text-[#E06A5A]">0</div>
+                    </div>
+                    <div class="bg-[#D9F0EA] border-[3px] border-[#5A3A22] rounded-2xl py-2">
+                        <div class="text-[10px] font-black text-[#5A3A22]/75">最高紀錄</div>
+                        <div id="best-score" class="text-3xl font-black text-[#3B7A67]">0</div>
+                    </div>
+                </div>
+
+                <button id="restart-btn" type="button"
+                    class="storybook-btn w-full py-3 rounded-2xl bg-[#639684] hover:bg-[#72a895] text-[#FFFBE0] text-lg font-black tracking-wider cursor-pointer">
+                    重新開始
+                </button>
+            </div>
+        </div>
+
+        <!-- 通關成功視窗 -->
+        <div id="victory-screen" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center p-6 bg-[#5A3A22]/55 backdrop-blur-[3px]">
+            <div class="storybook-card w-full max-w-[316px] rounded-3xl p-5 flex flex-col items-center text-center animate-pop">
+                <div class="inline-block bg-[#FFF1A8] border-[2.5px] border-[#5A3A22] rounded-full px-3 py-0.5 text-[11px] font-black text-[#5A3A22] mb-1">
+                    🎉 擊敗大魔王通關！
+                </div>
+                <h2 class="text-2xl font-black text-[#3B7A67] tracking-wider">恭喜過關！</h2>
+                <p class="text-xs font-black text-[#E06A5A] bg-[#FFE5DF] border-2 border-[#5A3A22] rounded-2xl px-3 py-2.5 mt-2.5 leading-relaxed">
+                    新品優惠碼可以折價50元，請到官網輸入。
+                </p>
+
+                <div class="w-full bg-[#FFFBE0] border-[3px] border-[#5A3A22] rounded-2xl py-2.5 px-3 my-3 flex items-center justify-between">
+                    <span id="coupon-code-text" class="text-base font-black tracking-widest text-[#5A3A22]">CATSSAY50</span>
+                    <button id="copy-coupon-btn" type="button"
+                        class="px-2.5 py-1 rounded-xl bg-[#F8D45C] border-2 border-[#5A3A22] text-xs font-black text-[#5A3A22] cursor-pointer">
+                        複製優惠碼
+                    </button>
+                </div>
+                <div id="copy-feedback" class="hidden text-[11px] font-black text-[#3B7A67] mb-2">已複製優惠碼 CATSSAY50！</div>
+
+                <button id="victory-restart-btn" type="button"
+                    class="storybook-btn w-full py-3 rounded-2xl bg-[#639684] hover:bg-[#72a895] text-[#FFFBE0] text-lg font-black tracking-wider cursor-pointer">
+                    重新開始
+                </button>
+            </div>
+        </div>
+
+        <!-- 素材替換抽屜（14 項） -->
+        <div id="assets-drawer" class="hidden absolute inset-0 z-40 flex items-center justify-center p-4 bg-[#5A3A22]/60 backdrop-blur-sm">
+            <div class="storybook-card w-full max-w-[344px] rounded-3xl p-4 flex flex-col gap-2 max-h-[92%] overflow-y-auto">
+                <div class="flex items-center justify-between border-b-2 border-[#5A3A22]/20 pb-2">
+                    <div>
+                        <h3 class="text-base font-black text-[#5A3A22]">🖼️ 替換素材圖檔（14 項）</h3>
+                        <p class="text-[10px] font-bold text-[#5A3A22]/75">預設自動讀取 ./assets/，也可臨時覆蓋測試</p>
+                    </div>
+                    <button id="assets-close-btn" type="button" class="w-8 h-8 rounded-full bg-[#FFE5DF] border-2 border-[#5A3A22] font-black text-sm cursor-pointer">✕</button>
+                </div>
+
+                <div id="asset-slots-list" class="flex flex-col gap-1.5 text-xs font-bold"></div>
+
+                <div class="flex gap-2 mt-1">
+                    <button id="assets-reset-btn" type="button" class="flex-1 py-2 rounded-xl bg-white border-2 border-[#5A3A22] text-xs font-black text-[#5A3A22] cursor-pointer">恢復預設</button>
+                    <button id="assets-done-btn" type="button" class="flex-1 py-2 rounded-xl bg-[#E06A5A] border-2 border-[#5A3A22] text-xs font-black text-[#FFFBE0] cursor-pointer">完成</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const LOGICAL_W = 360;
+        const LOGICAL_H = 640;
+
+        const PALETTE = {
+            brown: '#5A3A22',
+            cream: '#FFF1A8',
+            creamLight: '#FFFBE0',
+            coral: '#E06A5A',
+            orange: '#FF9F1C',
+            gold: '#F8D45C',
+            purple: '#9B5DE5',
+            crimson: '#9B1D20',
+            stages: {
+                1: { sky: '#B8E2D8', hillLight: '#C5DA9F', hillDark: '#639684', monster: '#6E657E', pillar: '#89B8A5' },
+                2: { sky: '#FCE7C8', hillLight: '#E8C589', hillDark: '#C98A5B', monster: '#8C5A7A', pillar: '#B57B5A' },
+                3: { sky: '#D8D3EC', hillLight: '#9E93C4', hillDark: '#594D7D', monster: '#4E3A6E', pillar: '#6F5B8E' }
+            }
+        };
+
+        const CONFIG = {
+            shipX: 76,
+            moveSpeed: 350,
+            followResponsiveness: 18,
+            initialLives: 5,
+            maxLives: 8,
+            invincibleDuration: 1.2,
+            shieldDuration: 3.0,
+            paralyzeDuration: 3.0,
+            stage2Score: 40,
+            stage3Score: 100,
+            bossScore: 120,
+            bossMaxHp: 60,
+            baseSpeed: 168,
+            itemSize: 34,
+            monsterSize: 38,
+            playerBulletSpeed: 430,
+            playerFireInterval: 0.27,
+            straightBulletSpeed: 215,
+            driftBulletSpeed: 120,
+            crimsonBulletSpeed: 255
+        };
+
+        // 對應 GitHub Pages (helena523/catssay-game) 的相對路徑 ./assets/
+        const ASSET_DEFS = [
+            { key: 'squad1', label: '關卡 1：團長＋劍', src: './assets/squad1.png' },
+            { key: 'squad2', label: '關卡 2：團長＋胖橘＋劍', src: './assets/squad2.png' },
+            { key: 'squad3', label: '關卡 3：團長＋胖橘＋三花＋劍', src: './assets/squad3.png' },
+            { key: 'monster1', label: '第 1 關小怪獸', src: './assets/monster1.png' },
+            { key: 'monster2', label: '第 2 關小怪獸', src: './assets/monster2.png' },
+            { key: 'monster3', label: '第 3 關小怪獸', src: './assets/monster3.png' },
+            { key: 'bg1', label: '第 1 關背景', src: './assets/bg1.png' },
+            { key: 'bg2', label: '第 2 關背景', src: './assets/bg2.png' },
+            { key: 'bg3', label: '第 3 關背景', src: './assets/bg3.png' },
+            { key: 'pillar1', label: '第 1 關柱子', src: './assets/pillar1.png' },
+            { key: 'pillar2', label: '第 2 關柱子', src: './assets/pillar2.png' },
+            { key: 'pillar3', label: '第 3 關柱子', src: './assets/pillar3.png' },
+            { key: 'bossNormal', label: '大魔王（正常）', src: './assets/bossNormal.png' },
+            { key: 'bossWeak', label: '大魔王（血量少／虛弱）', src: './assets/bossWeak.png' }
+        ];
+
+        const customImages = {};
+        const assetStatus = {};
+        ASSET_DEFS.forEach((d) => {
+            customImages[d.key] = null;
+            assetStatus[d.key] = 'loading';
+        });
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gameFrame = document.getElementById('game-frame');
+        const hud = document.getElementById('hud');
+        const heartsContainer = document.getElementById('hearts-container');
+        const scoreDisplay = document.getElementById('score-display');
+        const stageLabel = document.getElementById('stage-label');
+        const stageGoalLabel = document.getElementById('stage-goal-label');
+        const stageBarFill = document.getElementById('stage-bar-fill');
+        const statusRow = document.getElementById('status-row');
+        const statusText = document.getElementById('status-text');
+        const statusTimer = document.getElementById('status-timer');
+        const bossHud = document.getElementById('boss-hud');
+        const bossHpText = document.getElementById('boss-hp-text');
+        const bossHpFill = document.getElementById('boss-hp-fill');
+
+        const startScreen = document.getElementById('start-screen');
+        const gameoverScreen = document.getElementById('gameover-screen');
+        const victoryScreen = document.getElementById('victory-screen');
+        const finalScoreEl = document.getElementById('final-score');
+        const bestScoreEl = document.getElementById('best-score');
+        const gameoverStageText = document.getElementById('gameover-stage-text');
+        const copyCouponBtn = document.getElementById('copy-coupon-btn');
+        const copyFeedback = document.getElementById('copy-feedback');
+        const victoryRestartBtn = document.getElementById('victory-restart-btn');
+
+        const praiseBadge = document.getElementById('praise-badge');
+        const praiseTitle = document.getElementById('praise-title');
+        const praiseSub = document.getElementById('praise-sub');
+        const praiseCanvas = document.getElementById('praiseCanvas');
+        const startCatCanvas = document.getElementById('startCatCanvas');
+        const gameOverCatCanvas = document.getElementById('gameOverCatCanvas');
+
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const hudRestartBtn = document.getElementById('hud-restart-btn');
+        const muteBtn = document.getElementById('mute-btn');
+        const assetsToggleBtn = document.getElementById('assets-toggle-btn');
+        const assetsDrawer = document.getElementById('assets-drawer');
+        const assetsCloseBtn = document.getElementById('assets-close-btn');
+        const assetsDoneBtn = document.getElementById('assets-done-btn');
+        const assetsResetBtn = document.getElementById('assets-reset-btn');
+        const assetSlotsList = document.getElementById('asset-slots-list');
+
+        let gameState = 'START';
+        let lastTime = 0;
+        let animTime = 0;
+        let score = 0;
+        let bestScore = parseInt(localStorage.getItem('catssay_sword_best') || '0', 10);
+        let lives = CONFIG.initialLives;
+        let currentStage = 1;
+        let stageFlashTimer = 0;
+        let shieldTimer = 0;
+        let paralyzeTimer = 0;
+        let spawnTimer = 0.5;
+        let pillarTimer = 1.3;
+        let playerFireTimer = 0;
+        let screenShake = 0;
+        let praiseTimer = 0;
+        let bgScroll = 0;
+        let distanceScoreAccumulator = 0;
+        let muted = false;
+
+        const keys = { up: false, down: false };
+        let pointerActive = false;
+        let pointerTargetY = null;
+
+        const ship = {
+            x: CONFIG.shipX,
+            y: LOGICAL_H * 0.54,
+            vy: 0,
+            tilt: 0,
+            invincibleTimer: 0
+        };
+
+        let boss = null;
+        let hearts = [];
+        let shields = [];
+        let monsters = [];
+        let pillars = [];
+        let playerBullets = [];
+        let purpleBullets = [];
+        let crimsonBullets = [];
+        let floatingTexts = [];
+
+        let audioCtx = null;
+        function playSound(type) {
+            if (muted) return;
+            try {
+                if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (!audioCtx) return;
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                if (type === 'heal') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523, now);
+                    osc.frequency.setValueAtTime(784, now + 0.12);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                    osc.start(now); osc.stop(now + 0.26);
+                } else if (type === 'shield') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.setValueAtTime(880, now + 0.12);
+                    gain.gain.setValueAtTime(0.13, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                    osc.start(now); osc.stop(now + 0.29);
+                } else if (type === 'shoot') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(720, now);
+                    osc.frequency.exponentialRampToValueAtTime(300, now + 0.06);
+                    gain.gain.setValueAtTime(0.05, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                    osc.start(now); osc.stop(now + 0.07);
+                } else if (type === 'hit') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(180, now);
+                    osc.frequency.exponentialRampToValueAtTime(65, now + 0.18);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                    osc.start(now); osc.stop(now + 0.21);
+                }
+            } catch (e) {}
+        }
+
+        function updateSlotBadge(key) {
+            const st = document.getElementById(`status-${key}`);
+            if (!st) return;
+            const mode = assetStatus[key];
+            if (mode === 'custom') {
+                st.textContent = '已覆蓋 ✓';
+                st.className = 'shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-[#FFF1A8] text-[#5A3A22] font-black';
+            } else if (mode === 'repo') {
+                st.textContent = 'GitHub 素材 ✓';
+                st.className = 'shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-[#D9F0EA] text-[#3B7A67] font-black';
+            } else {
+                st.textContent = '預設繪製';
+                st.className = 'shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-[#EAE4D7] text-[#5A3A22]';
+            }
+        }
+
+        function loadRepoAssets() {
+            ASSET_DEFS.forEach((def) => {
+                const img = new Image();
+                img.onload = () => {
+                    customImages[def.key] = img;
+                    assetStatus[def.key] = 'repo';
+                    updateSlotBadge(def.key);
+                };
+                img.onerror = () => {
+                    customImages[def.key] = null;
+                    assetStatus[def.key] = 'fallback';
+                    updateSlotBadge(def.key);
+                };
+                img.src = def.src;
+            });
+        }
+
+        function buildAssetSlotsUI() {
+            assetSlotsList.innerHTML = '';
+            ASSET_DEFS.forEach((def) => {
+                const label = document.createElement('label');
+                label.className = 'flex items-center justify-between bg-white/90 px-2.5 py-1.5 rounded-xl border-2 border-[#5A3A22] cursor-pointer';
+                label.innerHTML = `
+                    <span class="truncate pr-2">${def.label}</span>
+                    <span id="status-${def.key}" class="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-[#EAE4D7] text-[#5A3A22]">載入中</span>
+                    <input type="file" accept="image/*" data-key="${def.key}" class="hidden asset-file-input">
+                `;
+                assetSlotsList.appendChild(label);
+            });
+
+            assetSlotsList.querySelectorAll('.asset-file-input').forEach((input) => {
+                input.addEventListener('change', (e) => {
+                    const file = e.target.files && e.target.files[0];
+                    const key = e.target.dataset.key;
+                    if (!file || !key) return;
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            customImages[key] = img;
+                            assetStatus[key] = 'custom';
+                            updateSlotBadge(key);
+                        };
+                        img.src = ev.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                });
+            });
+        }
+
+        function computeStage(s) {
+            if (s >= CONFIG.stage3Score) return 3;
+            if (s >= CONFIG.stage2Score) return 2;
+            return 1;
+        }
+
+        function updateBossHUD() {
+            if (!boss || currentStage !== 3 || gameState !== 'PLAYING') {
+                bossHud.classList.add('hidden');
+                return;
+            }
+            bossHud.classList.remove('hidden');
+            const hp = Math.max(0, boss.hp);
+            bossHpText.textContent = `${hp} / ${boss.maxHp}`;
+            bossHpFill.style.width = `${Math.max(0, (hp / boss.maxHp) * 100)}%`;
+        }
+
+        function updateHUD() {
+            scoreDisplay.textContent = score;
+            if (currentStage === 1) {
+                stageLabel.textContent = '第 1 關：團長獨行';
+                stageGoalLabel.textContent = `目標 ${CONFIG.stage2Score} 分進第 2 關`;
+                const pct = Math.max(0, Math.min(100, Math.round((score / CONFIG.stage2Score) * 100)));
+                stageBarFill.style.width = `${pct}%`;
+            } else if (currentStage === 2) {
+                stageLabel.textContent = '第 2 關：團長＋胖橘';
+                stageGoalLabel.textContent = `目標 ${CONFIG.stage3Score} 分進第 3 關`;
+                const pct = Math.max(0, Math.min(100, Math.round(((score - CONFIG.stage2Score) / (CONFIG.stage3Score - CONFIG.stage2Score)) * 100)));
+                stageBarFill.style.width = `${pct}%`;
+            } else {
+                stageLabel.textContent = '第 3 關：三貓合體決戰';
+                stageGoalLabel.textContent = '120 分迎戰大魔王';
+                stageBarFill.style.width = '100%';
+            }
+
+            if (paralyzeTimer > 0) {
+                statusRow.classList.remove('hidden');
+                statusText.textContent = '⚡ 麻痺中（無法上下移動）';
+                statusTimer.textContent = `${paralyzeTimer.toFixed(1)}s`;
+            } else if (shieldTimer > 0) {
+                statusRow.classList.remove('hidden');
+                statusText.textContent = '🛡️ 盾牌保護罩（撞怪+2分）';
+                statusTimer.textContent = `${shieldTimer.toFixed(1)}s`;
+            } else {
+                statusRow.classList.add('hidden');
+            }
+
+            heartsContainer.innerHTML = '';
+            for (let i = 0; i < lives; i++) {
+                const el = document.createElement('span');
+                el.textContent = '❤️';
+                el.className = 'text-sm leading-none';
+                heartsContainer.appendChild(el);
+            }
+            updateBossHUD();
+        }
+
+        function showPraise(title, sub) {
+            praiseTitle.textContent = title;
+            praiseSub.textContent = sub;
+            const pc = praiseCanvas.getContext('2d');
+            pc.clearRect(0, 0, praiseCanvas.width, praiseCanvas.height);
+            pc.save();
+            pc.translate(27, 30);
+            drawFlyingSwordSquad(pc, currentStage, animTime, false, false);
+            pc.restore();
+            praiseBadge.classList.remove('hidden');
+            praiseTimer = 1.4;
+        }
+
+        function drawCatHead(c, type, x, y, scale) {
+            c.save();
+            c.translate(x, y);
+            c.scale(scale, scale);
+            c.strokeStyle = PALETTE.brown;
+            c.lineWidth = 2.8;
+
+            if (type === 'leader') {
+                c.fillStyle = PALETTE.coral;
+                c.beginPath(); c.arc(0, 0, 15, 0, Math.PI * 2); c.fill(); c.stroke();
+                c.fillStyle = '#FFFFFF';
+                c.beginPath(); c.arc(1, 2, 10.5, 0, Math.PI * 2); c.fill(); c.stroke();
+                c.fillStyle = '#75757C';
+                c.beginPath(); c.ellipse(1, -5, 11, 7, 0, 0, Math.PI * 2); c.fill();
+            } else if (type === 'orange') {
+                c.fillStyle = '#F29A4A';
+                c.beginPath(); c.arc(0, 0, 14.5, 0, Math.PI * 2); c.fill(); c.stroke();
+                c.fillStyle = '#FFFBE0';
+                c.beginPath(); c.ellipse(1, 5, 8.5, 6, 0, 0, Math.PI * 2); c.fill();
+            } else {
+                c.fillStyle = '#FFFFFF';
+                c.beginPath(); c.arc(0, 0, 14.5, 0, Math.PI * 2); c.fill(); c.stroke();
+                c.fillStyle = '#F29A4A';
+                c.beginPath(); c.arc(-6, -4, 6, 0, Math.PI * 2); c.fill();
+                c.fillStyle = '#75757C';
+                c.beginPath(); c.arc(7, -3, 5.5, 0, Math.PI * 2); c.fill();
+                c.strokeStyle = PALETTE.brown;
+                c.beginPath(); c.arc(0, 0, 14.5, 0, Math.PI * 2); c.stroke();
+            }
+
+            c.fillStyle = PALETTE.brown;
+            c.beginPath(); c.arc(-4, -1, 1.8, 0, Math.PI * 2); c.arc(5, -1, 1.8, 0, Math.PI * 2); c.fill();
+            c.restore();
+        }
+
+        function drawFlyingSwordSquad(c, stage, t, hasShield, isFlashing) {
+            const customKey = stage === 1 ? 'squad1' : stage === 2 ? 'squad2' : 'squad3';
+            c.save();
+            if (customImages[customKey]) {
+                c.drawImage(customImages[customKey], -42, -32, 84, 64);
+            } else {
+                c.fillStyle = '#E6EEF2';
+                c.strokeStyle = PALETTE.brown;
+                c.lineWidth = 2.8;
+                c.beginPath();
+                c.moveTo(-36, 12);
+                c.lineTo(36, 10);
+                c.lineTo(50, 15);
+                c.lineTo(36, 20);
+                c.lineTo(-36, 18);
+                c.closePath();
+                c.fill();
+                c.stroke();
+
+                c.fillStyle = PALETTE.gold;
+                c.fillRect(-26, 7, 7, 16);
+                c.strokeRect(-26, 7, 7, 16);
+
+                if (stage === 1) {
+                    drawCatHead(c, 'leader', 4, -4, 0.92);
+                } else if (stage === 2) {
+                    drawCatHead(c, 'orange', -14, -3, 0.82);
+                    drawCatHead(c, 'leader', 15, -5, 0.88);
+                } else {
+                    drawCatHead(c, 'calico', -22, -2, 0.78);
+                    drawCatHead(c, 'orange', -1, -4, 0.82);
+                    drawCatHead(c, 'leader', 20, -6, 0.86);
+                }
+            }
+
+            if (isFlashing) {
+                c.fillStyle = 'rgba(255, 255, 255, 0.82)';
+                c.beginPath();
+                c.ellipse(2, -2, 46, 30, 0, 0, Math.PI * 2);
+                c.fill();
+            }
+
+            if (hasShield) {
+                const pulse = Math.sin(t * 10) * 3;
+                c.strokeStyle = PALETTE.gold;
+                c.fillStyle = 'rgba(248, 212, 92, 0.25)';
+                c.lineWidth = 3.5;
+                c.beginPath();
+                c.ellipse(2, 0, 52 + pulse, 36 + pulse * 0.6, 0, 0, Math.PI * 2);
+                c.fill();
+                c.stroke();
+            }
+
+            if (paralyzeTimer > 0) {
+                c.strokeStyle = '#FFE66D';
+                c.lineWidth = 2.5;
+                c.beginPath();
+                c.moveTo(-24, -24); c.lineTo(-10, -14); c.lineTo(-20, -4);
+                c.moveTo(22, -22); c.lineTo(12, -10); c.lineTo(24, 0);
+                c.stroke();
+            }
+            c.restore();
+        }
+
+        function drawBackground(c) {
+            const theme = PALETTE.stages[currentStage] || PALETTE.stages[1];
+            const bgKey = currentStage === 1 ? 'bg1' : currentStage === 2 ? 'bg2' : 'bg3';
+            if (customImages[bgKey]) {
+                c.drawImage(customImages[bgKey], 0, 0, LOGICAL_W, LOGICAL_H);
+                return;
+            }
+            c.fillStyle = theme.sky;
+            c.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+            c.fillStyle = 'rgba(255,255,255,0.65)';
+            const shift = (bgScroll * 0.2) % (LOGICAL_W + 140);
+            for (let i = 0; i < 3; i++) {
+                const cx = ((i * 170 - shift + LOGICAL_W + 140) % (LOGICAL_W + 140)) - 70;
+                const cy = 145 + (i % 2) * 45;
+                c.beginPath();
+                c.arc(cx, cy, 28, 0, Math.PI * 2);
+                c.arc(cx + 24, cy - 6, 22, 0, Math.PI * 2);
+                c.fill();
+            }
+
+            c.fillStyle = theme.hillLight;
+            c.beginPath();
+            c.moveTo(0, 320);
+            c.quadraticCurveTo(LOGICAL_W * 0.5, 360, LOGICAL_W, 405);
+            c.lineTo(LOGICAL_W, LOGICAL_H);
+            c.lineTo(0, LOGICAL_H);
+            c.closePath();
+            c.fill();
+
+            c.fillStyle = theme.hillDark;
+            c.beginPath();
+            c.moveTo(0, 490);
+            c.quadraticCurveTo(LOGICAL_W * 0.55, 455, LOGICAL_W, 430);
+            c.lineTo(LOGICAL_W, LOGICAL_H);
+            c.lineTo(0, LOGICAL_H);
+            c.closePath();
+            c.fill();
+        }
+
+        function drawPillar(c, p) {
+            const key = currentStage === 1 ? 'pillar1' : currentStage === 2 ? 'pillar2' : 'pillar3';
+            if (customImages[key]) {
+                c.drawImage(customImages[key], p.x, p.y, p.w, p.h);
+                return;
+            }
+            const theme = PALETTE.stages[currentStage] || PALETTE.stages[1];
+            c.fillStyle = theme.pillar;
+            c.strokeStyle = PALETTE.brown;
+            c.lineWidth = 3;
+            c.beginPath();
+            c.roundRect(p.x, p.y, p.w, p.h, 8);
+            c.fill();
+            c.stroke();
+        }
+
+        function drawMonster(c, m) {
+            const key = currentStage === 1 ? 'monster1' : currentStage === 2 ? 'monster2' : 'monster3';
+            if (customImages[key]) {
+                c.drawImage(customImages[key], m.x, m.y, m.size, m.size);
+                return;
+            }
+            const theme = PALETTE.stages[currentStage] || PALETTE.stages[1];
+            const cx = m.x + m.size / 2;
+            const cy = m.y + m.size / 2;
+            c.save();
+            c.translate(cx, cy);
+            c.fillStyle = theme.monster;
+            c.strokeStyle = PALETTE.brown;
+            c.lineWidth = 3;
+            c.beginPath();
+            c.arc(0, 0, m.size * 0.44, 0, Math.PI * 2);
+            c.fill();
+            c.stroke();
+
+            c.fillStyle = '#FFFBE0';
+            c.beginPath(); c.arc(-6, -2, 4, 0, Math.PI * 2); c.arc(6, -2, 4, 0, Math.PI * 2); c.fill();
+            c.fillStyle = PALETTE.brown;
+            c.beginPath(); c.arc(-6, -2, 2, 0, Math.PI * 2); c.arc(6, -2, 2, 0, Math.PI * 2); c.fill();
+            c.restore();
+        }
+
+        function drawBoss(c, b, t) {
+            if (!b) return;
+            const isWeak = b.hp < 10;
+            const img = isWeak ? (customImages.bossWeak || customImages.bossNormal) : (customImages.bossNormal || customImages.bossWeak);
+            const cy = b.y + Math.sin(t * 2.4) * 18;
+            c.save();
+            c.translate(b.x, cy);
+            if (img) {
+                c.drawImage(img, -48, -48, 96, 96);
+            } else {
+                c.fillStyle = isWeak ? '#9D8AA8' : '#6A4C93';
+                c.strokeStyle = PALETTE.brown;
+                c.lineWidth = 3.8;
+                c.beginPath(); c.arc(0, 0, 44, 0, Math.PI * 2); c.fill(); c.stroke();
+
+                c.fillStyle = PALETTE.coral;
+                c.beginPath(); c.moveTo(-20, -34); c.lineTo(-30, -54); c.lineTo(-8, -42); c.closePath(); c.fill(); c.stroke();
+                c.beginPath(); c.moveTo(20, -34); c.lineTo(30, -54); c.lineTo(8, -42); c.closePath(); c.fill(); c.stroke();
+
+                c.fillStyle = '#FFFBE0';
+                c.beginPath(); c.arc(-14, -5, 8, 0, Math.PI * 2); c.arc(14, -5, 8, 0, Math.PI * 2); c.fill(); c.stroke();
+                c.fillStyle = PALETTE.brown;
+                c.beginPath(); c.arc(-15, -5, 3.5, 0, Math.PI * 2); c.arc(13, -5, 3.5, 0, Math.PI * 2); c.fill();
+            }
+            c.restore();
+        }
+
+        function addFloatingText(x, y, text, color) {
+            floatingTexts.push({ x, y, text, color, life: 0.85, maxLife: 0.85 });
+        }
+
+        function startGame() {
+            gameState = 'PLAYING';
+            score = 0;
+            lives = CONFIG.initialLives;
+            currentStage = 1;
+            stageFlashTimer = 0;
+            shieldTimer = 0;
+            paralyzeTimer = 0;
+            spawnTimer = 0.45;
+            pillarTimer = 1.2;
+            playerFireTimer = 0;
+            screenShake = 0;
+            praiseTimer = 0;
+            distanceScoreAccumulator = 0;
+            boss = null;
+
+            ship.x = CONFIG.shipX;
+            ship.y = LOGICAL_H * 0.54;
+            ship.vy = 0;
+            ship.tilt = 0;
+            ship.invincibleTimer = 0;
+            pointerActive = false;
+            pointerTargetY = null;
+
+            hearts = [];
+            shields = [];
+            monsters = [];
+            pillars = [];
+            playerBullets = [];
+            purpleBullets = [];
+            crimsonBullets = [];
+            floatingTexts = [];
+
+            startScreen.classList.add('hidden');
+            gameoverScreen.classList.add('hidden');
+            victoryScreen.classList.add('hidden');
+            praiseBadge.classList.add('hidden');
+            copyFeedback.classList.add('hidden');
+            hud.classList.remove('hidden');
+            updateHUD();
+        }
+
+        function endGame() {
+            gameState = 'GAMEOVER';
+            bossHud.classList.add('hidden');
+            hud.classList.add('hidden');
+            praiseBadge.classList.add('hidden');
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('catssay_sword_best', String(bestScore));
+            }
+            gameoverStageText.textContent = `停留在第 ${currentStage} 關（${score} 分）`;
+            finalScoreEl.textContent = score;
+            bestScoreEl.textContent = bestScore;
+            gameoverScreen.classList.remove('hidden');
+        }
+
+        function triggerVictory() {
+            gameState = 'VICTORY';
+            bossHud.classList.add('hidden');
+            hud.classList.add('hidden');
+            praiseBadge.classList.add('hidden');
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('catssay_sword_best', String(bestScore));
+            }
+            victoryScreen.classList.remove('hidden');
+        }
+
+        function takeDamage(paralyzeSec = 0) {
+            if (shieldTimer > 0) {
+                playSound('shield');
+                addFloatingText(ship.x, ship.y - 24, '盾牌擋住！', '#D49A14');
+                return;
+            }
+            if (ship.invincibleTimer > 0) return;
+
+            lives -= 1;
+            ship.invincibleTimer = CONFIG.invincibleDuration;
+            screenShake = 0.25;
+            playSound('hit');
+
+            if (paralyzeSec > 0) {
+                paralyzeTimer = paralyzeSec;
+                pointerActive = false;
+                addFloatingText(ship.x, ship.y - 40, '扣1心＋麻痺3秒！', PALETTE.crimson);
+            } else {
+                addFloatingText(ship.x, ship.y - 24, '-1 命', PALETTE.coral);
+            }
+            updateHUD();
+            if (lives <= 0) endGame();
+        }
+
+        function checkStageProgression() {
+            const next = computeStage(score);
+            if (next > currentStage) {
+                currentStage = next;
+                stageFlashTimer = 0.9;
+                playSound('shield');
+                if (currentStage === 2) {
+                    showPraise('進入第 2 關！', '胖橘＋劍加入！主角直射子彈啟動');
+                } else if (currentStage === 3) {
+                    showPraise('進入第 3 關！', '三花＋劍加入！120 分迎戰大魔王');
+                }
+                updateHUD();
+            }
+            if (currentStage === 3 && score >= CONFIG.bossScore && !boss) {
+                boss = {
+                    x: LOGICAL_W - 60,
+                    y: LOGICAL_H * 0.54,
+                    hp: CONFIG.bossMaxHp,
+                    maxHp: CONFIG.bossMaxHp,
+                    purpleTimer: 1.5,
+                    crimsonTimer: 1.3
+                };
+                showPraise('大魔王現身！', '血量 60，剩 30 發射深紅麻痺彈');
+                updateBossHUD();
+            }
+        }
+
+        function spawnPillar() {
+            const topBound = 135;
+            const botBound = LOGICAL_H - 65;
+            const w = 22 + Math.random() * 14;
+            const h = 56 + Math.random() * 72;
+            const y = topBound + Math.random() * Math.max(16, botBound - topBound - h);
+            pillars.push({ x: LOGICAL_W + 16, y, w, h });
+        }
+
+        function spawnWave() {
+            const topSafe = 135;
+            const botSafe = LOGICAL_H - 68;
+            const roll = Math.random();
+            if (roll < 0.25) {
+                hearts.push({
+                    x: LOGICAL_W + 20,
+                    y: topSafe + Math.random() * (botSafe - topSafe - CONFIG.itemSize),
+                    size: CONFIG.itemSize,
+                    phase: Math.random() * Math.PI * 2
+                });
+            } else if (roll < 0.52) {
+                shields.push({
+                    x: LOGICAL_W + 20,
+                    y: topSafe + Math.random() * (botSafe - topSafe - CONFIG.itemSize),
+                    size: CONFIG.itemSize,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+
+            monsters.push({
+                x: LOGICAL_W + 24,
+                baseY: topSafe + Math.random() * (botSafe - topSafe - CONFIG.monsterSize),
+                y: topSafe + Math.random() * (botSafe - topSafe - CONFIG.monsterSize),
+                size: CONFIG.monsterSize,
+                phase: Math.random() * Math.PI * 2,
+                shotCooldown: 1.1 + Math.random() * 0.7,
+                defeated: false
+            });
+        }
+
+        function update(dt) {
+            animTime += dt;
+            const speedScale = 1 + Math.min(0.45, score * 0.002);
+            bgScroll += dt * (gameState === 'PLAYING' ? 90 * speedScale : 30);
+
+            if (gameState === 'START') {
+                const sc = startCatCanvas.getContext('2d');
+                sc.clearRect(0, 0, startCatCanvas.width, startCatCanvas.height);
+                sc.save();
+                sc.translate(120, 74);
+                drawFlyingSwordSquad(sc, 1, animTime, false, false);
+                sc.restore();
+                return;
+            }
+
+            if (gameState === 'GAMEOVER') {
+                const gc = gameOverCatCanvas.getContext('2d');
+                gc.clearRect(0, 0, gameOverCatCanvas.width, gameOverCatCanvas.height);
+                gc.save();
+                gc.translate(120, 74);
+                drawFlyingSwordSquad(gc, currentStage, animTime, false, false);
+                gc.restore();
+                return;
+            }
+
+            if (gameState !== 'PLAYING') return;
+
+            if (screenShake > 0) screenShake = Math.max(0, screenShake - dt);
+            if (ship.invincibleTimer > 0) ship.invincibleTimer = Math.max(0, ship.invincibleTimer - dt);
+            if (stageFlashTimer > 0) stageFlashTimer = Math.max(0, stageFlashTimer - dt);
+            if (paralyzeTimer > 0) paralyzeTimer = Math.max(0, paralyzeTimer - dt);
+            if (shieldTimer > 0) shieldTimer = Math.max(0, shieldTimer - dt);
+
+            distanceScoreAccumulator += dt * 4.5 * speedScale;
+            if (distanceScoreAccumulator >= 1) {
+                const gained = Math.floor(distanceScoreAccumulator);
+                distanceScoreAccumulator -= gained;
+                score += gained;
+                checkStageProgression();
+            }
+            updateHUD();
+
+            if (praiseTimer > 0) {
+                praiseTimer -= dt;
+                if (praiseTimer <= 0) praiseBadge.classList.add('hidden');
+            }
+
+            const prevY = ship.y;
+            const minY = 132;
+            const maxY = LOGICAL_H - 46;
+            let desiredY = ship.y;
+
+            if (paralyzeTimer <= 0) {
+                if (keys.up || keys.down) {
+                    const dir = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+                    desiredY = ship.y + dir * CONFIG.moveSpeed * dt;
+                    pointerTargetY = null;
+                } else if (pointerActive && pointerTargetY !== null) {
+                    desiredY = ship.y + (pointerTargetY - ship.y) * Math.min(1, dt * CONFIG.followResponsiveness);
+                }
+                desiredY = Math.max(minY, Math.min(maxY, desiredY));
+            }
+
+            const blockedY = pillars.some((p) =>
+                ship.x + 24 > p.x && ship.x - 24 < p.x + p.w &&
+                desiredY + 16 > p.y && desiredY - 16 < p.y + p.h
+            );
+            if (!blockedY) ship.y = desiredY;
+
+            ship.vy = (ship.y - prevY) / Math.max(dt, 0.001);
+            ship.tilt += (Math.max(-0.22, Math.min(0.22, ship.vy * 0.0006)) - ship.tilt) * Math.min(1, dt * 12);
+
+            if (currentStage >= 2) {
+                playerFireTimer -= dt;
+                if (playerFireTimer <= 0) {
+                    playerFireTimer = CONFIG.playerFireInterval;
+                    playerBullets.push({ x: ship.x + 36, y: ship.y + 4, vx: CONFIG.playerBulletSpeed, r: 6 });
+                    playSound('shoot');
+                }
+            }
+
+            pillarTimer -= dt;
+            if (pillarTimer <= 0) {
+                spawnPillar();
+                pillarTimer = 1.9 + Math.random() * 0.7;
+            }
+
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+                spawnWave();
+                spawnTimer = currentStage === 1 ? 1.15 : 0.95;
+            }
+
+            for (let i = pillars.length - 1; i >= 0; i--) {
+                const p = pillars[i];
+                p.x -= CONFIG.baseSpeed * speedScale * dt;
+                if (ship.x - 24 < p.x + p.w && ship.x + 24 > p.x && ship.y + 16 > p.y && ship.y - 16 < p.y + p.h) {
+                    ship.x = Math.min(ship.x, p.x - 24);
+                    if (ship.x <= 12) {
+                        takeDamage();
+                        ship.x = CONFIG.shipX;
+                    }
+                }
+                if (p.x + p.w < -30) pillars.splice(i, 1);
+            }
+            if (ship.x < CONFIG.shipX && pillars.every((p) => ship.x + 24 <= p.x || ship.x - 24 >= p.x + p.w)) {
+                ship.x = Math.min(CONFIG.shipX, ship.x + 110 * dt);
+            }
+
+            for (let i = hearts.length - 1; i >= 0; i--) {
+                const hItem = hearts[i];
+                hItem.x -= CONFIG.baseSpeed * speedScale * dt;
+                hItem.phase += dt * 4;
+                if (Math.abs(hItem.x + 17 - ship.x) < 34 && Math.abs(hItem.y + 17 - ship.y) < 28) {
+                    lives = Math.min(CONFIG.maxLives, lives + 1);
+                    playSound('heal');
+                    addFloatingText(ship.x, ship.y - 24, '+1 生命', '#E06A5A');
+                    hearts.splice(i, 1);
+                    updateHUD();
+                    continue;
+                }
+                if (hItem.x < -40) hearts.splice(i, 1);
+            }
+
+            for (let i = shields.length - 1; i >= 0; i--) {
+                const s = shields[i];
+                s.x -= CONFIG.baseSpeed * speedScale * dt;
+                s.phase += dt * 4;
+                if (Math.abs(s.x + 17 - ship.x) < 34 && Math.abs(s.y + 17 - ship.y) < 28) {
+                    shieldTimer = CONFIG.shieldDuration;
+                    playSound('shield');
+                    addFloatingText(ship.x, ship.y - 24, '盾牌 3 秒！', '#D49A14');
+                    shields.splice(i, 1);
+                    updateHUD();
+                    continue;
+                }
+                if (s.x < -40) shields.splice(i, 1);
+            }
+
+            for (let i = monsters.length - 1; i >= 0; i--) {
+                const m = monsters[i];
+                m.x -= CONFIG.baseSpeed * speedScale * dt;
+                m.phase += dt * 3.1;
+                m.y = Math.max(minY, Math.min(maxY - m.size, m.baseY + Math.sin(m.phase) * 28));
+
+                if (!m.defeated && m.x < LOGICAL_W - 25 && m.x > ship.x + 50) {
+                    m.shotCooldown -= dt;
+                    if (m.shotCooldown <= 0) {
+                        if (currentStage === 1) {
+                            m.shotCooldown = 1.75;
+                            purpleBullets.push({ x: m.x, y: m.y + m.size / 2, vx: -CONFIG.straightBulletSpeed, vy: 0, drift: false, r: 7 });
+                        } else {
+                            m.shotCooldown = currentStage === 3 ? 2.4 : 2.15;
+                            purpleBullets.push({
+                                x: m.x,
+                                y: m.y + m.size / 2,
+                                vx: -(CONFIG.driftBulletSpeed * (0.75 + Math.random() * 0.3)),
+                                vy: (Math.random() - 0.5) * 40,
+                                drift: true,
+                                phase: Math.random() * Math.PI * 2,
+                                r: 8
+                            });
+                        }
+                    }
+                }
+
+                const mcx = m.x + m.size / 2;
+                const mcy = m.y + m.size / 2;
+                if (!m.defeated && Math.abs(mcx - ship.x) < 35 && Math.abs(mcy - ship.y) < 26) {
+                    m.defeated = true;
+                    if (shieldTimer > 0) {
+                        score += 2;
+                        addFloatingText(mcx, mcy - 10, '盾撞 +2', '#D49A14');
+                        checkStageProgression();
+                        updateHUD();
+                    } else {
+                        takeDamage();
+                    }
+                }
+
+                if (!m.defeated && m.x + m.size < -35) monsters.splice(i, 1);
+                else if (m.defeated) monsters.splice(i, 1);
+            }
+
+            if (boss && currentStage === 3) {
+                const bossCy = boss.y + Math.sin(animTime * 2.4) * 18;
+                boss.purpleTimer -= dt;
+                if (boss.purpleTimer <= 0) {
+                    boss.purpleTimer = 2.2;
+                    purpleBullets.push({
+                        x: boss.x - 42,
+                        y: bossCy + (Math.random() - 0.5) * 32,
+                        vx: -CONFIG.driftBulletSpeed * 0.85,
+                        vy: (Math.random() - 0.5) * 46,
+                        drift: true,
+                        phase: Math.random() * Math.PI * 2,
+                        r: 9
+                    });
+                }
+                if (boss.hp <= 30) {
+                    boss.crimsonTimer -= dt;
+                    if (boss.crimsonTimer <= 0) {
+                        boss.crimsonTimer = 1.9;
+                        crimsonBullets.push({ x: boss.x - 44, y: bossCy, vx: -CONFIG.crimsonBulletSpeed, r: 9 });
+                    }
+                }
+            }
+
+            for (let i = playerBullets.length - 1; i >= 0; i--) {
+                const b = playerBullets[i];
+                b.x += b.vx * dt;
+                let hit = false;
+
+                for (let j = monsters.length - 1; j >= 0; j--) {
+                    const m = monsters[j];
+                    if (Math.hypot(b.x - (m.x + m.size / 2), b.y - (m.y + m.size / 2)) < m.size * 0.5 + b.r) {
+                        monsters.splice(j, 1);
+                        hit = true;
+                        score += shieldTimer > 0 ? 5 : 3;
+                        addFloatingText(m.x + 18, m.y, shieldTimer > 0 ? '+5' : '+3', '#FF9F1C');
+                        checkStageProgression();
+                        updateHUD();
+                        break;
+                    }
+                }
+
+                if (!hit && boss && currentStage === 3) {
+                    const bossCy = boss.y + Math.sin(animTime * 2.4) * 18;
+                    if (Math.hypot(b.x - boss.x, b.y - bossCy) < 46 + b.r) {
+                        hit = true;
+                        boss.hp -= 1;
+                        score += shieldTimer > 0 ? 4 : 2;
+                        updateBossHUD();
+                        updateHUD();
+                        if (boss.hp <= 0) {
+                            triggerVictory();
+                            return;
+                        }
+                    }
+                }
+                if (hit || b.x > LOGICAL_W + 25) playerBullets.splice(i, 1);
+            }
+
+            for (let i = purpleBullets.length - 1; i >= 0; i--) {
+                const pb = purpleBullets[i];
+                pb.x += pb.vx * dt;
+                if (pb.drift) {
+                    pb.phase += dt * 1.4;
+                    pb.y += (pb.vy || 0) * dt + Math.cos(pb.phase) * 24 * dt;
+                    pb.y = Math.max(128, Math.min(LOGICAL_H - 40, pb.y));
+                }
+                if (Math.abs(pb.x - ship.x) < 32 && Math.abs(pb.y - ship.y) < 24) {
+                    purpleBullets.splice(i, 1);
+                    takeDamage(0);
+                    continue;
+                }
+                if (pb.x < -25) purpleBullets.splice(i, 1);
+            }
+
+            for (let i = crimsonBullets.length - 1; i >= 0; i--) {
+                const cb = crimsonBullets[i];
+                cb.x += cb.vx * dt;
+                if (Math.abs(cb.x - ship.x) < 34 && Math.abs(cb.y - ship.y) < 26) {
+                    crimsonBullets.splice(i, 1);
+                    takeDamage(shieldTimer > 0 ? 0 : CONFIG.paralyzeDuration);
+                    continue;
+                }
+                if (cb.x < -25) crimsonBullets.splice(i, 1);
+            }
+
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 38 * dt;
+                ft.life -= dt;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+        }
+
+        function render() {
+            const rect = gameFrame.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const tw = Math.max(1, Math.round(rect.width * dpr));
+            const th = Math.max(1, Math.round(rect.height * dpr));
+            if (canvas.width !== tw || canvas.height !== th) {
+                canvas.width = tw;
+                canvas.height = th;
+            }
+
+            ctx.save();
+            ctx.scale(canvas.width / LOGICAL_W, canvas.height / LOGICAL_H);
+
+            if (screenShake > 0) {
+                const mag = screenShake * 20;
+                ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+            }
+
+            drawBackground(ctx);
+            for (const p of pillars) drawPillar(ctx, p);
+
+            for (const hItem of hearts) {
+                ctx.font = '26px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('❤️', hItem.x + 17, hItem.y + 17 + Math.sin(hItem.phase) * 3);
+            }
+            for (const s of shields) {
+                ctx.font = '26px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🛡️', s.x + 17, s.y + 17 + Math.sin(s.phase) * 3);
+            }
+
+            for (const m of monsters) drawMonster(ctx, m);
+            if (boss && currentStage === 3 && gameState === 'PLAYING') drawBoss(ctx, boss, animTime);
+
+            for (const b of playerBullets) {
+                ctx.fillStyle = PALETTE.orange;
+                ctx.strokeStyle = PALETTE.brown;
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.ellipse(b.x, b.y, 9, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            }
+
+            for (const pb of purpleBullets) {
+                ctx.fillStyle = PALETTE.purple;
+                ctx.strokeStyle = PALETTE.brown;
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(pb.x, pb.y, pb.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            }
+
+            for (const cb of crimsonBullets) {
+                ctx.fillStyle = PALETTE.crimson;
+                ctx.strokeStyle = '#FFFBE0';
+                ctx.lineWidth = 2.2;
+                ctx.beginPath(); ctx.arc(cb.x, cb.y, cb.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            }
+
+            if (gameState === 'PLAYING') {
+                const blink = ship.invincibleTimer > 0 && Math.floor(ship.invincibleTimer * 12) % 2 === 0;
+                if (!blink) {
+                    ctx.save();
+                    ctx.translate(ship.x, ship.y);
+                    ctx.rotate(ship.tilt);
+                    ctx.scale(1.22, 1.22);
+                    drawFlyingSwordSquad(ctx, currentStage, animTime, shieldTimer > 0, stageFlashTimer > 0 && Math.floor(stageFlashTimer * 16) % 2 === 0);
+                    ctx.restore();
+                }
+            }
+
+            for (const ft of floatingTexts) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+                ctx.font = '900 15px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.strokeStyle = '#FFFBE0';
+                ctx.lineWidth = 4;
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        function loop(ts) {
+            if (!lastTime) lastTime = ts;
+            const dt = Math.min((ts - lastTime) / 1000, 0.05);
+            lastTime = ts;
+            update(dt);
+            render();
+            requestAnimationFrame(loop);
+        }
+
+        function clientYToLogicalY(clientY) {
+            const rect = gameFrame.getBoundingClientRect();
+            return ((clientY - rect.top) / rect.height) * LOGICAL_H;
+        }
+
+        startBtn.addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
+        restartBtn.addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
+        hudRestartBtn.addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
+        victoryRestartBtn.addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
+
+        copyCouponBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const input = document.createElement('input');
+            input.value = 'CATSSAY50';
+            document.body.appendChild(input);
+            input.select();
+            try { document.execCommand('copy'); } catch (err) {}
+            document.body.removeChild(input);
+            copyFeedback.classList.remove('hidden');
+        });
+
+        muteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            muted = !muted;
+            muteBtn.textContent = muted ? '🔇' : '🔊';
+        });
+
+        assetsToggleBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            assetsDrawer.classList.remove('hidden');
+        });
+        assetsCloseBtn.addEventListener('click', () => assetsDrawer.classList.add('hidden'));
+        assetsDoneBtn.addEventListener('click', () => assetsDrawer.classList.add('hidden'));
+        assetsResetBtn.addEventListener('click', () => {
+            loadRepoAssets();
+        });
+
+        gameFrame.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('button') || !assetsDrawer.classList.contains('hidden')) return;
+            if (gameState === 'PLAYING') {
+                pointerActive = true;
+                pointerTargetY = clientYToLogicalY(e.clientY);
+            }
+        });
+        window.addEventListener('pointermove', (e) => {
+            if (!pointerActive || gameState !== 'PLAYING') return;
+            pointerTargetY = clientYToLogicalY(e.clientY);
+        });
+        window.addEventListener('pointerup', () => { pointerActive = false; });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); keys.up = true; }
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); keys.down = true; }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+        });
+
+        buildAssetSlotsUI();
+        loadRepoAssets();
+        window.onload = function () {
+            requestAnimationFrame(loop);
+        };
+    </script>
+</body>
+</html>
